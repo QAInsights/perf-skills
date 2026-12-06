@@ -260,14 +260,17 @@ To avoid hitting context window limits, the skill operates on a **selective load
 
 ## ✅ Eval-Verified Quality
 
-This skill is tested with 12 eval cases across 8 categories (k6, JMeter, Artillery, Locust, tool selection, migration, LLM inference, SLO/capacity). Each eval verifies that the skill context produces correct, concrete answers with code examples - not just generic advice.
+This skill is tested with 16 eval cases across 11 categories (k6, JMeter, Gatling, Artillery, Locust, correlation, workload design, tool selection, migration, LLM inference, SLO/capacity). Each eval verifies that the skill context produces correct, concrete answers with code examples - not just generic advice.
 
 | Category | Evals | What it verifies |
 | :--- | :--- | :--- |
 | k6 | 1, 5, 7 | Checks vs thresholds, executor choice, SLA baselines |
-| JMeter | 3 | OOM diagnosis, listener memory leak |
+| JMeter | 3, 16 | OOM listener memory leak, `jmeter -n` exit-0 CI gating |
+| Gatling | 13 | OSS `.assertions()`, non-blocking `exec()`, `pause(min, max)` |
 | Artillery | 8, 9 | `ensure` CI gating, `arrivalRate` vs concurrency |
-| Locust | 6 | `catch_response` silent failure |
+| Locust | 6 | `catch_response=True` on HTTP 200 error payloads |
+| Correlation | 14 | Spring Security `_csrf` CSS selector extraction & fail-fast |
+| Workload design | 15 | Little's Law VU sizing, open vs closed workload models |
 | Tool selection | 2, 12 | Kafka and catalog-driven tool recommendation |
 | Migration | 4 | LoadRunner-to-k6 concept mapping |
 | LLM inference | 10 | TTFT/TPOT metrics, benchmarking tools |
@@ -288,4 +291,3 @@ We welcome contributions to expand the knowledge base:
 ## 📄 License
 
 This project is licensed under the MIT License. See [LICENSE.md](LICENSE.md) for details.
-tails.

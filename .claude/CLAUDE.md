@@ -111,12 +111,15 @@ python -m scripts.run_loop \
 |---|---|---|
 | `k6` | 1, 5, 7 | Diagnosis, executor choice, thresholds |
 | `tool-selection` | 2, 12 | Recommending the right tool (Kafka and catalog-driven selection) |
-| `jmeter` | 3 | OOM diagnosis, listener memory leak |
+| `jmeter` | 3, 16 | OOM listener memory leak, `jmeter -n` exit-0 CI gating |
 | `migration` | 4 | LoadRunner-to-k6 concept mapping |
-| `locust` | 6 | catch_response silent failure |
-| `artillery` | 8, 9 | ensure CI gating, arrivalRate vs concurrency |
+| `locust` | 6 | `catch_response=True` on HTTP 200 error payloads |
+| `artillery` | 8, 9 | `ensure` CI gating, `arrivalRate` vs concurrency |
 | `llm-inference` | 10 | TTFT/TPOT metrics, benchmarking tools |
 | `slo-capacity` | 11 | Error budgets, CI gating with burn rate |
+| `gatling` | 13 | OSS `.assertions()`, non-blocking `exec()`, `pause(min, max)` |
+| `correlation` | 14 | Spring Security `_csrf` CSS selector extraction & fail-fast |
+| `workload-design` | 15 | Little's Law VU sizing, open vs closed workload models |
 
 ---
 

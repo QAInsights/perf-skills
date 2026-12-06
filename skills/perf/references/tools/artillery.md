@@ -89,8 +89,8 @@ export const config = {
   ],
   ensure: {
     thresholds: [
-      'http.response_time.p95: 500',
-      'http.response_time.p99: 1000',
+      { 'http.response_time.p95': 500 },
+      { 'http.response_time.p99': 1000 },
     ],
   },
   processor: './helpers.js',
