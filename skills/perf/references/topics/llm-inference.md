@@ -110,11 +110,11 @@ python -m vllm bench serve \
   --num-prompts 200
 
 # GuideLLM - production SLA study
-pip install guidedllm
-guidedllm evaluate \
+pip install guidellm
+guidellm benchmark \
   --model meta-llama/Llama-3-8B \
-  --base-url http://localhost:8000/v1 \
-  --data emulated --rate 10 --duration 120
+  --target http://localhost:8000/v1 \
+  --rate-type constant --rate 10 --max-seconds 120
 
 # NVIDIA GenAI-Perf - multi-backend benchmark
 genai-perf profile \

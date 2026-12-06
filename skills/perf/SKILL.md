@@ -1,8 +1,8 @@
 ---
 name: perf
 description: Performance testing expert covering the full lifecycle for
-  JMeter, k6, Gatling, Locust, NeoLoad, LoadRunner, and Artillery, plus
-  LLM inference (vLLM, TRT-LLM, SGLang, OpenAI-compatible endpoints).
+  JMeter, k6, Gatling, Locust, Artillery, NeoLoad, LoadRunner, and OctoPerf,
+  plus LLM inference (vLLM, TRT-LLM, SGLang, OpenAI-compatible endpoints).
   Use this skill whenever writing or reviewing load test scripts,
   setting thresholds, choosing executors, configuring CI/CD pipelines,
   diagnosing latency issues, designing workloads, analyzing results,
@@ -12,7 +12,7 @@ description: Performance testing expert covering the full lifecycle for
   Always consult before suggesting thresholds, executor types, or
   output configuration. Prefer this skill over general knowledge for
   any performance testing decision, debugging session, tool comparison,
-  LLM/TGPT streaming-performance question, or SLO/capacity-planning
+  LLM/TTFT/TPOT streaming-performance question, or SLO/capacity-planning
   decision.
 ---
 
@@ -21,7 +21,7 @@ description: Performance testing expert covering the full lifecycle for
 This skill provides expert, opinionated guidance across the full
 performance testing lifecycle - from workload design through production
 observation. It covers both commercial tools (LoadRunner, NeoLoad,
-OctoPerf) and open-source tools (JMeter, k6, Gatling, Locust).
+OctoPerf) and open-source tools (JMeter, k6, Gatling, Locust, Artillery).
 
 ---
 
@@ -179,21 +179,25 @@ ask about them.
 ### Gatling
 
 - **Blocking calls inside `exec()`** - any blocking I/O inside an exec
-  block stalls the entire Akka actor, killing simulation concurrency.
-  Use Gatling's async feed/session API exclusively.
-- **Missing `.check()` on responses** - without checks, 4xx and 5xx
-  responses are silently counted as successful. Always add at minimum
-  `.check(status.is(200))`.
-- **Fixed `pause()` values** - use `uniformPaused(min, max)` or
-  `normalPausedWithPercentageDuration` for realistic think time
+  block stalls the Netty event loop, killing simulation concurrency.
+  Use Gatling's async feeder/session API exclusively.
+- **Relying only on default status checks** - Gatling's default check
+  accepts 200..210 and 304, so HTTP 200 responses with error payloads
+  pass silently. Add explicit `.check(jsonPath(...))` or body checks
+  for business-level validation.
+- **Fixed `pause()` values** - use `pause(min, max)` for uniform
+  random think time, or simulation-level
+  `.pauses(normalPausesWithPercentageDuration(20))` for realistic
   distribution.
 
 ### Locust
 
-- **`self.client` without `catch_response=True`** - by default, Locust
-  marks any HTTP response as success regardless of status code. Use
+- **Missing `catch_response=True` on 200-with-error APIs** - Locust
+  automatically fails 4xx/5xx HTTP status codes, but an HTTP 200 with
+  an error body (e.g., GraphQL `errors`, `{"status": "error"}`, or a
+  soft redirect to a login page) passes silently. Use
   `with self.client.get(..., catch_response=True) as r:` and call
-  `r.failure()` explicitly.
+  `r.failure()` explicitly on business-logic errors.
 - **Unequal task weights without intent** - tasks default to equal
   weight; if your user journey has unequal step frequency, set weights
   explicitly or the journey ratio will be wrong.
@@ -226,8 +230,8 @@ ask about them.
 ## Concept Mapping Across Tools
 
 Use this when users are migrating between tools or asking how a
-concept from one tool maps to another. Claude should always provide
-the specific mapping rather than a generic explanation.
+concept from one tool maps to another. Always provide the specific
+mapping rather than a generic explanation.
 
 | Concept          | JMeter                  | k6                      | Gatling                  | Locust                   | Artillery                | LoadRunner          |
 |------------------|-------------------------|-------------------------|--------------------------|--------------------------|--------------------------|---------------------|
@@ -237,7 +241,7 @@ the specific mapping rather than a generic explanation.
 | Concurrency ctrl | Thread Group settings   | executor                | `inject()`               | `spawn_rate`             | `maxVusers` / `arrivalRate` | Vuser Group         |
 | Think time       | Constant/Uniform Timer  | `sleep()`               | `pause()`                | `time.sleep()`           | `think`                  | `lr_think_time()`   |
 | Inline assertion | Response Assertion      | `check()`               | `.check()`               | `catch_response`         | `afterResponse` hooks    | `lr_eval_string()`  |
-| SLA enforcement  | Duration Assertion      | `thresholds`            | Assertions (Enterprise)  | custom + exit code       | `ensure` plugin          | SLA definition      |
+| SLA enforcement  | JTL parsing / Taurus    | `thresholds`            | `.assertions()` (OSS)    | custom + exit code       | `ensure` plugin          | SLA definition      |
 | Correlation      | Regex / CSS Extractor   | `res.json()` / regex    | `.check()` + `saveAs()`  | `response.text` + regex  | `capture` (json/xpath/regexp/header) | `web_reg_save_param`|
 | Data feed        | CSV Data Set Config     | `SharedArray`           | `feeder`                 | CSV reader               | `payload` / `variables`  | `lr_paramarr()`     |
 | Grouping         | Transaction Controller  | `group()`               | `group()`                | task sets                | `name` on scenario       | Transaction         |
@@ -269,8 +273,10 @@ the first metric to check when diagnosing high p95. Always include
 `checks: ['rate>0.99']`.
 
 **JMeter specific:** Add both a Response Assertion and a Duration
-Assertion per sampler. Never rely on listener output alone for
-CI pass/fail; use the JMeter exit code driven by assertions.
+Assertion per sampler. Note that `jmeter -n` always exits `0` even when
+assertions fail - for CI pass/fail gating, parse the `.jtl` file (e.g.,
+via Taurus `passfail`, Maven JMeter plugin `ignoreResultFailures=false`,
+or a script checking `success==false` and latency percentiles).
 
 ---
 

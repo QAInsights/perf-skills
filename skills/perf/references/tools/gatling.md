@@ -1,6 +1,6 @@
 # Gatling Reference
 
-> Targets: Gatling 3.10+, Java DSL 3.7+
+> Targets: Gatling 3.11+ (Java, Kotlin, Scala, and JS/TS SDK)
 
 Gatling is a high-performance, Scala/Java-based load testing tool designed for HTTP-heavy applications. Its simulation DSL is expressive, and its async Netty-based engine handles very high concurrency with low resource overhead.
 
@@ -61,7 +61,7 @@ class CheckoutSimulation extends Simulation {
 
   // 4. Injection (load profile)
   setUp(
-    loginScenario.inject(
+    loginScenario.injectOpen(
       nothingFor(5.seconds),         // Wait before starting
       atOnceUsers(5),                // Smoke check
       rampUsers(100).during(2.minutes),
@@ -198,7 +198,6 @@ val httpProtocol = http
   .acceptEncodingHeader("gzip, deflate")
   .userAgentHeader("Gatling/Perf-Test")
   .maxConnectionsPerHost(10)
-  .warmUp("https://api.example.com/health")
   .disableFollowRedirect           // Disable for accuracy
   .disableAutoReferer
 ```
@@ -223,14 +222,14 @@ exec(
 ## Running Gatling
 
 ```bash
-# Maven (Scala DSL)
+# Maven (Java/Kotlin/Scala DSL)
 mvn gatling:test -Dgatling.simulationClass=CheckoutSimulation
 
-# Gradle (Java DSL)
+# Gradle (Java/Kotlin/Scala DSL)
 ./gradlew gatlingRun
 
-# Bundle (no build tool)
-./bin/gatling.sh -s CheckoutSimulation -rd "Staging load test"
+# JavaScript / TypeScript SDK (Gatling 3.11+)
+npx gatling run --simulation checkout
 
 # With overrides
 mvn gatling:test \
@@ -242,9 +241,9 @@ mvn gatling:test \
 
 ---
 
-## Java DSL (Gatling 3.7+)
+## Java & JS/TS SDKs (No Scala Required)
 
-Gatling now supports Java and Kotlin natively - no Scala required:
+Gatling supports Java, Kotlin, and JavaScript/TypeScript natively - no Scala required:
 
 ```java
 import io.gatling.javaapi.core.*;
@@ -267,6 +266,19 @@ public class LoginSimulation extends Simulation {
 }
 ```
 
+```typescript
+import { simulation, scenario, rampUsers } from "@gatling.io/core";
+import { http, status } from "@gatling.io/http";
+
+export default simulation((setUp) => {
+  const httpProtocol = http.baseUrl("https://api.example.com");
+  const scn = scenario("Login").exec(
+    http("POST Login").post("/auth/login").check(status().is(200))
+  );
+  setUp(scn.injectOpen(rampUsers(100).during(60))).protocols(httpProtocol);
+});
+```
+
 ---
 
 ## Results
@@ -277,9 +289,9 @@ Gatling generates an HTML report in `target/gatling/<simulation-timestamp>/index
 
 ## Gatling-Specific Tips
 
-- **Never use blocking/synchronous calls inside `exec`** - Gatling's engine is async; blocking calls degrade throughput significantly.
-- **Use `.warmUp()` or an initial ramp phase** - JVM JIT compilation distorts early metrics without warm-up.
-- **Use `global` or named `details()` assertions** - asserting on individual requests instead of aggregated transactions is noisy.
+- **Never use blocking/synchronous calls inside `exec`** - Gatling's Netty event loop is async; blocking calls degrade throughput significantly.
+- **Include an initial ramp/warm-up phase** - JVM JIT compilation distorts early metrics if you start at peak load immediately.
+- **Use `global` or named `details()` assertions** - asserting on individual requests instead of aggregated transactions is noisy, and OSS `.assertions()` exits non-zero on failure for CI gating.
 - **Prefer `heavisideUsers` for burst injection** - S-curve injection is more realistic than `atOnceUsers` for spike tests.
 
 > For CI/CD integration (Maven, Gradle, GitHub Actions), see `../topics/test-execution.md`.

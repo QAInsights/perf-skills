@@ -10,30 +10,10 @@ Apply these principles to JMeter, k6, Gatling, Locust, LoadRunner, or any other 
 
 Every correlation task follows a four-step lifecycle:
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│ 1. IDENTIFY                                                     │
-│    Detect dynamic values by comparing diffs or analyzing errors │
-└────────────────────────────┬────────────────────────────────────┘
-                             │
-                             ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ 2. LOCATE & EXTRACT                                             │
-│    Find the value in headers/body and write an extraction rule  │
-└────────────────────────────┬────────────────────────────────────┘
-                             │
-                             ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ 3. PARAMETERIZE (INJECT)                                        │
-│    Replace hardcoded values in subsequent requests with variable│
-└────────────────────────────┬────────────────────────────────────┘
-                             │
-                             ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ 4. VERIFY                                                       │
-│    Run a single-user sanity check and print variable value      │
-└─────────────────────────────────────────────────────────────────┘
-```
+1. **IDENTIFY** — Detect dynamic values by comparing diffs or analyzing errors.
+2. **LOCATE & EXTRACT** — Find the value in headers/body and write an extraction rule.
+3. **PARAMETERIZE (INJECT)** — Replace hardcoded values in subsequent requests with the extracted variable.
+4. **VERIFY** — Run a single-user sanity check and log/assert the extracted value.
 
 ### What to Correlate vs. What to Skip
 
@@ -146,122 +126,18 @@ Most tools provide automatic cookie management (JMeter's HTTP Cookie Manager, k6
 
 ---
 
-## 4. Tool-Specific Correlation Implementations
+## 4. Tool-Specific Correlation Syntax
 
-Here is how to implement the same correlation logic across different load testing tools:
+Example: capture `$.data.token` from a JSON login response and inject it as `Authorization: Bearer <token>` on the next request. (For full script templates, see the tool files in `../tools/`.)
 
-### Scenario: Capturing a JWT from a JSON Response and placing it in an Authorization Header
-
-```json
-{
-  "status": "success",
-  "data": {
-    "token": "eyJhbGciOi..."
-  }
-}
-```
-
-#### JMeter
-* **Extractor**: **JSON Extractor** (added as a child of the authentication Sampler).
-  * **Names of created variables**: `authToken`
-  * **JSON Path expressions**: `$.data.token`
-  * **Match No. (0 for Random)**: `1`
-  * **Default Value**: `TOKEN_NOT_FOUND`
-* **Injection**: In the HTTP Header Manager of subsequent requests:
-  * **Name**: `Authorization`
-  * **Value**: `Bearer ${authToken}`
-
-#### k6
-* **Extractor & Injection**: Handled via JavaScript code in the default VU script.
-```javascript
-import http from 'k6/http';
-import { check } from 'k6';
-
-export default function () {
-  let res = http.post('https://api.example.com/login', JSON.stringify({
-    username: 'user',
-    password: 'password'
-  }), { headers: { 'Content-Type': 'application/json' } });
-
-  // Extract
-  let token = res.json('data.token');
-  
-  // Inject
-  let params = {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    }
-  };
-  
-  let profileRes = http.get('https://api.example.com/profile', params);
-  check(profileRes, { 'status is 200': (r) => r.status === 200 });
-}
-```
-
-#### Gatling (Java DSL)
-* **Extractor & Injection**: Handled via Gatling's session API.
-```java
-// Extract
-http("Login")
-  .post("/login")
-  .body(StringBody("{\"username\":\"user\",\"password\":\"password\"}"))
-  .asJson()
-  .check(jsonPath("$.data.token").saveAs("authToken"))
-
-// Inject
-http("Get Profile")
-  .get("/profile")
-  .header("Authorization", "Bearer #{authToken}")
-```
-
-#### Locust
-* **Extractor & Injection**: Handled via standard Python dictionary/json parsing.
-```python
-from locust import HttpUser, task, between
-
-class WebsiteUser(HttpUser):
-    wait_time = between(1, 2)
-    auth_token = None
-
-    @task
-    def login(self):
-        response = self.client.post("/login", json={"username": "user", "password": "password"})
-        if response.status_code == 200:
-            # Extract
-            self.auth_token = response.json().get("data", {}).get("token")
-
-    @task
-    def get_profile(self):
-        if self.auth_token:
-            # Inject
-            headers = {"Authorization": f"Bearer {self.auth_token}"}
-            self.client.get("/profile", headers=headers)
-```
-
-#### LoadRunner (Web HTTP/HTML)
-* **Extractor & Injection**: Bound using `web_reg_save_param_*` before the action.
-```c
-// Extract
-web_reg_save_param_json(
-    "ParamName=authToken",
-    "QueryString=$.data.token",
-    SEARCH_FILTERS,
-    LAST);
-
-web_custom_request("login",
-    "URL=https://api.example.com/login",
-    "Method=POST",
-    "Body={\"username\":\"user\",\"password\":\"password\"}",
-    LAST);
-
-// Inject
-web_add_header("Authorization", "Bearer {authToken}");
-
-web_url("profile",
-    "URL=https://api.example.com/profile",
-    LAST);
-```
+| Tool | Extraction | Injection |
+| :--- | :--- | :--- |
+| **JMeter** | JSON Extractor (child of sampler): Variable `authToken`, Path `$.data.token`, Match `1`, Default `TOKEN_NOT_FOUND` | HTTP Header Manager: `Authorization: Bearer ${authToken}` |
+| **k6** | `const token = res.json('data.token');` | `{ headers: { Authorization: \`Bearer ${token}\` } }` |
+| **Gatling (Java/Scala)** | `.check(jsonPath("$.data.token").saveAs("authToken"))` | `.header("Authorization", "Bearer #{authToken}")` |
+| **Locust** | `self.auth_token = resp.json()["data"]["token"]` | `self.client.get("/profile", headers={"Authorization": f"Bearer {self.auth_token}"})` |
+| **Artillery** | `capture: [{ json: '$.data.token', as: 'token' }]` | `headers: { authorization: 'Bearer {{ token }}' }` |
+| **LoadRunner** | `web_reg_save_param_json("ParamName=authToken", "QueryString=$.data.token", SEARCH_FILTERS, LAST);` (before request) | `web_add_header("Authorization", "Bearer {authToken}");` |
 
 ### Multi-Value / Array Extraction
 
@@ -335,75 +211,29 @@ When Regular Expressions are necessary, follow these practices to avoid brittle 
 
 ---
 
-## 7. Known Correlation Rules for Common Tech Stacks
+## 7. Known Correlation Rules by Tech Stack
 
-Many enterprise application stacks rely on standardized frameworks with pre-determined dynamic values. Knowing your target application's tech stack tells you exactly what to search for:
-
-### ASP.NET (IIS / WebForms / MVC)
-* **`__VIEWSTATE`**: Base64 encoded page state (HTML hidden input). Changes on every page state alteration. Use **CSS Selector**: `input[name=__VIEWSTATE]` or **Regex**: `name="__VIEWSTATE"\s+id="__VIEWSTATE"\s+value="([^"]+)"`.
-* **`__EVENTVALIDATION`**: Form validation parameter. Use **CSS Selector**: `input[name=__EVENTVALIDATION]`.
-* **`__VIEWSTATEGENERATOR`**: Layout hash identifier. Use **CSS Selector**: `input[name=__VIEWSTATEGENERATOR]`.
-* **`__RequestVerificationToken`**: Anti-forgery CSRF token. Often found in cookies or hidden forms.
-
-### Java (JSF / Spring Security / Liferay)
-* **`javax.faces.ViewState`**: JSF view state. Vital for page progression. Use **CSS Selector**: `input[name*='ViewState']` or `[id$='ViewState']` (due to namespace prefixes).
-* **`_csrf`**: Spring Security anti-CSRF token. Usually in a form input (`input[name=_csrf]`) or in HTML header meta tags (`meta[name="_csrf"]`).
-* **`JSESSIONID`**: Session identifier cookie. If the client blocks cookies, Java rewrites URLs containing `;jsessionid=VALUE`. Must be correlated in paths.
-
-### Oracle (ADF / PeopleSoft / WebLogic)
-* **`_afrLoop`**: ADF request loop parameter in query strings. Captured using Regex from response scripts or redirects: `_afrLoop=([a-zA-Z0-9\-]+)`.
-* **`Adf-Page-State-Id`**: ADF page view state identifier.
-* **`PS_TOKEN`**: PeopleSoft single sign-on token (Cookie).
-
-### SAP (NetWeaver / WebDynpro / SAP Portal)
-* **`sap-contextid` / `sap-wd-secure-id`**: Required for session state validation. Captured from JS script blocks or XML redirects.
-* **`sap-ext-sid`**: SAP external session ID.
-* **`jSessionID` / `sap-j2ee-engine`**: J2EE engine session cookies.
-
-### Authentication & Authorization Frameworks (OAuth 2.0 / OIDC / SAML)
-* **`code`**: Authorization Code flow redirect parameter. Captured from the redirect URI `Location` header or dynamic script redirects: `code=([^&]+)`.
-* **`state`**: Session binding token. Passed to authorize endpoint and must match on response redirect.
-* **`SAMLResponse`**: XML payload representing SAML assertion. Encoded base64 in HTML form input: `input[name=SAMLResponse]`.
-
-### Django
-* **`csrfmiddlewaretoken`**: Hidden form input. Use **CSS Selector**: `input[name=csrfmiddlewaretoken]`. Also sent as `csrftoken` cookie - verify the cookie manager handles it; if not, extract from the form.
-
-### Ruby on Rails
-* **`authenticity_token`**: Anti-CSRF token in hidden form inputs. Use **CSS Selector**: `input[name=authenticity_token]`. Also in `<meta name="csrf-token">` for AJAX requests.
-
-### PHP / Laravel
-* **`_token`**: Laravel CSRF token in hidden form fields. Use **CSS Selector**: `input[name=_token]`.
-* **`XSRF-TOKEN`**: Cookie-based CSRF (Laravel default). Extracted from `Set-Cookie` header, injected as `X-XSRF-TOKEN` request header (URL-decoded).
-
-### Next.js / React SSR
-* **`__NEXT_DATA__`**: Server-rendered hydration payload inside `<script id="__NEXT_DATA__">`. Contains `buildId`, props, and server-side tokens. Extract with **Regex**: `<script id="__NEXT_DATA__"[^>]*>({.+?})</script>`, then parse the JSON.
-* **Client-side tokens**: Often fetched via XHR after page load. Correlate from the API response, not the HTML page.
+| Stack | Dynamic Values | Extraction Rule / Notes |
+| :--- | :--- | :--- |
+| **ASP.NET** (WebForms / MVC) | `__VIEWSTATE`, `__EVENTVALIDATION`, `__VIEWSTATEGENERATOR`, `__RequestVerificationToken` | CSS: `input[name=__VIEWSTATE]`, `input[name=__EVENTVALIDATION]`, `input[name=__VIEWSTATEGENERATOR]`. Regex fallback: `name="__VIEWSTATE"\s+id="__VIEWSTATE"\s+value="([^"]+)"`. |
+| **Java** (JSF / Spring / Liferay) | `javax.faces.ViewState`, `_csrf`, `JSESSIONID` | CSS: `input[name*='ViewState']` or `[id$='ViewState']`; `input[name=_csrf]` or `meta[name="_csrf"]`. Correlate `;jsessionid=VALUE` in paths if cookies are disabled. |
+| **Oracle** (ADF / PeopleSoft) | `_afrLoop`, `Adf-Page-State-Id`, `PS_TOKEN` | Regex: `_afrLoop=([a-zA-Z0-9\-]+)`. `PS_TOKEN` is an SSO cookie. |
+| **SAP** (NetWeaver / WebDynpro) | `sap-contextid`, `sap-wd-secure-id`, `sap-ext-sid`, `jSessionID` / `sap-j2ee-engine` | Capture from JS script blocks, XML redirects, or cookies. |
+| **OAuth 2.0 / OIDC / SAML** | `code`, `state`, `SAMLResponse` | `code=([^&]+)` from `Location` header/redirect; `state` must match authorize request; CSS `input[name=SAMLResponse]` (base64 XML). |
+| **Django** | `csrfmiddlewaretoken`, `csrftoken` | CSS: `input[name=csrfmiddlewaretoken]`; verify cookie manager handles `csrftoken`. |
+| **Ruby on Rails** | `authenticity_token` | CSS: `input[name=authenticity_token]` or `meta[name="csrf-token"]` (AJAX). |
+| **PHP / Laravel** | `_token`, `XSRF-TOKEN` | CSS: `input[name=_token]`; extract `XSRF-TOKEN` from `Set-Cookie`, URL-decode, inject as `X-XSRF-TOKEN` header. |
+| **Next.js / React SSR** | `__NEXT_DATA__`, XHR tokens | Regex: `<script id="__NEXT_DATA__"[^>]*>({.+?})</script>` then parse JSON. Client-side tokens often arrive via post-load XHR, not initial HTML. |
 
 ---
 
-## 8. How the LLM Can Help You (Interactive Framework)
+## 8. When Helping a User Correlate
 
-If you need help configuring correlation, copy and paste the following prompt template along with your data:
-
-> **Correlation Assistance Request**
-> 1. **Target Tool**: [e.g., JMeter, k6, Gatling, Locust]
-> 2. **Pre-identified Dynamic Values**: [List any parameters/headers/tokens you already know need correlation, e.g., `JSESSIONID`, `__VIEWSTATE`, `csrf_token`, or how the target value behaves if known]
-> 3. **Step 1 Response (Source)**:
->    ```
->    [Paste the HTTP response body or headers containing the dynamic value]
->    ```
-> 4. **Step 2 Request (Destination)**:
->    ```
->    [Paste the HTTP request body, URL, or headers where the value needs to be used]
->    ```
-> 5. **Goal**: Help me extract the dynamic value from Step 1 and inject it into Step 2.
-
-### The LLM Response Action Plan:
-1. Parse the response structure (JSON, XML, HTML, or Headers).
-2. Propose the optimal Extractor type (e.g., JSONPath, CSS Selector, Regex) to minimize brittleness.
-3. Write the exact extraction syntax for the target tool.
-4. Show the exact injection syntax (including variable syntax, e.g., `${varName}`, `#{varName}`, `{varName}`).
-5. Explain how to debug and verify that the correlation succeeded.
+1. Identify the response format (JSON, HTML, XML, Headers, or inline JS) and ask for the source response + destination request if missing.
+2. Pick the least-brittle extractor (structured parser first, anchored regex last).
+3. Provide exact extraction + injection syntax for the user's tool (`${var}`, `#{var}`, `{{ var }}`, `{var}`).
+4. Add a fail-fast assertion/check on the extracted variable with a descriptive default (e.g., `TOKEN_NOT_FOUND`).
+5. Flag encoding/escaping and VU thread-safety pitfalls if applicable.
 
 ---
 

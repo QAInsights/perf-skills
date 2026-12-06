@@ -33,6 +33,12 @@
     "What is the best way to learn machine learning?",
     "Help me debug a CSS layout issue",
     "How do I set up a Kubernetes cluster?",
-    "Write a GitHub Actions workflow for deploying my app"
+    "Write a GitHub Actions workflow for deploying my app",
+    "Why is my React component re-rendering too many times?",
+    "How do I profile CPU usage of a single Python function locally with cProfile?",
+    "How do I reduce my Webpack JavaScript bundle size?",
+    "Which index should I add to speed up this single-user SQL query in dev?",
+    "How do I reduce memory allocations in a Go tight loop?",
+    "Help me fix accessibility contrast issues in my web app"
   ]
 }

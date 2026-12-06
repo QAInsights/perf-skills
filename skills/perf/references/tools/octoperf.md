@@ -30,21 +30,48 @@ OctoPerf is a cloud-based SaaS performance testing platform built on top of JMet
 
 ---
 
-## OctoPerf-Specific Tips
+## JMX Import & Migration Gotchas
 
-- Use OctoPerf's **HAR importer** to quickly create scripts from browser recordings.
-- Leverage **Virtual User Groups** to model different user populations.
-- Store test plans in **Workspaces** with version history.
-- Use the **REST API** to trigger runs from CI/CD:
+- **Custom plugins**: Standard JMeter Plugins Manager components work, but custom third-party JARs must be uploaded to the OctoPerf workspace before running.
+- **CSV paths**: Replace local filesystem paths with OctoPerf CSV Variables uploaded to the project - local paths fail on cloud load generators.
+- **JSR223 Groovy**: Supported natively, but avoid writing to local disk; use OctoPerf variables and listeners instead.
+- **Disable heavy listeners**: Remove or disable View Results Tree before uploading - OctoPerf captures metrics via its own backend collector.
+
+---
+
+## CI/CD API Execution & Gating
+
+Trigger a scenario, poll until completion, and fail the build if SLA thresholds fail:
 
 ```bash
-# Trigger run via API
-curl -X POST "https://api.octoperf.com/analysis/executions" \
-  -H "X-Api-Key: $OCTOPERF_API_KEY" \
-  -d '{"scenarioId": "abc123", "name": "CI Build #42"}'
+# 1. Start execution
+BENCH_RESULT_ID=$(curl -s -X POST "https://api.octoperf.com/runtime/scenarios/run/$SCENARIO_ID" \
+  -H "Authorization: Bearer $OCTOPERF_API_KEY" \
+  -H "Content-Type: application/json" | jq -r '.benchResultId')
+
+# 2. Poll status until FINISHED (or ABORTED/ERROR)
+while true; do
+  STATE=$(curl -s "https://api.octoperf.com/analysis/bench-results/$BENCH_RESULT_ID" \
+    -H "Authorization: Bearer $OCTOPERF_API_KEY" | jq -r '.state')
+  [[ "$STATE" == "FINISHED" || "$STATE" == "ABORTED" || "$STATE" == "ERROR" ]] && break
+  sleep 15
+done
+
+# 3. Check SLA status (non-zero exit on SLA breach)
+curl -s "https://api.octoperf.com/analysis/bench-results/$BENCH_RESULT_ID" \
+  -H "Authorization: Bearer $OCTOPERF_API_KEY" | jq -e '.state == "FINISHED" and (.slasFailed // 0) == 0'
 ```
 
-- Always set **SLA thresholds** in the test profile so CI gates work reliably.
+*(For native CI integrations without custom polling, use the official OctoPerf Maven plugin, Jenkins plugin, or GitHub Action.)*
+
+---
+
+## OctoPerf-Specific Tips
+
+- Use OctoPerf's **HAR importer** to quickly create scripts from browser recordings, then run its built-in **Auto-Correlation** rules to catch dynamic tokens.
+- Leverage **Virtual User Groups** to model different user populations with independent pacing and regions.
+- Store test plans in **Workspaces** with version history and shared CSV datasets.
+- Always configure **SLA thresholds** on the scenario profile so CI gates and Slack/email alerts fire reliably.
 
 > For anti-patterns, assertions, think time, and parameterization principles, see **Key Principles** in `SKILL.md`.
 > For CI/CD integration details, see `../topics/test-execution.md`.

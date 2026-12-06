@@ -220,6 +220,8 @@ jmeter -n \
 | `-J` | Set JMeter property (use `${__P(env,dev)}` in plan) |
 | `-G` | Set global property (available to remote engines) |
 
+> **CI gating warning:** `jmeter -n` always exits `0` even when assertions fail. To fail CI on SLA or assertion breaches, parse `results.jtl` (e.g., via Taurus `passfail`, Maven JMeter plugin `ignoreResultFailures=false`, or a script checking `success==false` and latency percentiles).
+
 ---
 
 ## Key Plugins (JMeter Plugins Manager)
@@ -231,9 +233,10 @@ jmeter -n \
 | `Throughput Shaping Timer` | Control RPS exactly |
 | `PerfMon` | Collect server-side CPU/memory via agent |
 | `3 Basic Graphs` | Lightweight real-time charting |
-| `JDBC Connection Configuration` | Database load testing |
 | `WebSocket Sampler` | WS protocol support |
 | `gRPC Sampler` | gRPC protocol support |
+
+*(Note: `JDBC Connection Configuration` and `JDBC Request` ship built-in with core JMeter - no plugin needed.)*
 
 Install plugins via: **Options → Plugins Manager → Available Plugins**
 

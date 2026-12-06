@@ -93,7 +93,7 @@ For LLM and streaming services, capacity = load at the goodput cliff (see `llm-i
 
 SLOs are useless if they are only in a report. Enforce them automatically:
 
-1. **Gate on thresholds, not on "it ran."** Every tool has an SLO mechanism - k6 `thresholds`, Artillery `ensure`, Gatling Enterprise assertions, JMeter exit codes. A run with no gate always passes CI (see each tool file's Common Mistakes).
+1. **Gate on thresholds, not on "it ran."** Every tool has an SLO mechanism - k6 `thresholds`, Artillery `ensure`, Gatling `.assertions()` (OSS), and JMeter `.jtl` parsing (e.g., Taurus `passfail` or Maven JMeter plugin, since `jmeter -n` always exits `0`). A run with no gate always passes CI (see each tool file's Common Mistakes).
 2. **Compare against baseline, not just absolute.** A p95 of 480ms passes a 500ms SLO but is a +60% regression vs last week's 300ms. Track percentile deltas build-over-build.
 3. **Set a regression threshold.** e.g. "fail the build if p95 rises > 10% vs baseline, or error rate > 0.5%." Avoid zero-tolerance (noise); avoid loose (misses real regressions).
 4. **Require statistical significance for soak/large runs.** A 1-run blip should not fail CI; use multiple iterations or a confidence band.
@@ -129,7 +129,7 @@ Structure the decision section for stakeholders:
    - Current peak: 800 RPS (33% headroom)
    - Saturation: ~1,500 RPS
 3. RECOMMENDATION
-   - Scale to 8 replicas before peak season (growth to 1,500 RPS)
+   - Scale to 11 replicas before peak season (growth to 1,500 RPS)
    - Alert at 960 RPS (80% of capacity)
 4. REGRESSION GATE
    - p95 > +10% vs baseline fails CI
