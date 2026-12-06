@@ -134,7 +134,7 @@ jq -r --arg q kafka '.tools[]
 If `jq` or `/tmp` is unavailable (e.g., on Windows/PowerShell), fetch and filter directly with Python:
 
 ```bash
-python -c "import json, urllib.request; d = json.load(urllib.request.urlopen('https://perf.jmeter.ai/tools.json')); print(d['count'], 'tools, verified', d['datasetLastVerified']); print('\n'.join(f\"{t['name']} - {t['directoryUrl']}\" for t in d['tools'] if t['status']=='Active' and 'gRPC' in t['protocols']))"
+python -c "import json, urllib.request; d = json.load(urllib.request.urlopen('https://perf.jmeter.ai/tools.json')); print(d['count'], 'tools, verified', d['datasetLastVerified']); print('\n'.join('{} - {}'.format(t['name'], t['directoryUrl']) for t in d['tools'] if t['status']=='Active' and 'gRPC' in t['protocols']))"
 ```
 
 If there is **no network access**, say so and fall back to

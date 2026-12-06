@@ -39,30 +39,30 @@ OctoPerf is a cloud-based SaaS performance testing platform built on top of JMet
 
 ---
 
-## CI/CD API Execution & Gating
+## CI/CD Execution & Threshold Gating
 
-Trigger a scenario, poll until completion, and fail the build if SLA thresholds fail:
+For CI/CD gating with automatic threshold failure, prefer the official **OctoPerf Maven plugin**, **Jenkins plugin**, or **GitHub Action** (with threshold/SLA failure enabled).
+
+If orchestrating directly via the REST API, read the execution ID from `benchResultIds`, poll `/runtime/bench-results/{id}` with a bounded timeout, and gate on OctoPerf's analysis threshold-alarm API (since `BenchResult` does not carry an inline SLA count):
 
 ```bash
-# 1. Start execution
-BENCH_RESULT_ID=$(curl -s -X POST "https://api.octoperf.com/runtime/scenarios/run/$SCENARIO_ID" \
+# 1. Start scenario (returns a BenchReport with benchResultIds[])
+BENCH_RESULT_ID=$(curl -fsS -X POST "https://api.octoperf.com/runtime/scenarios/run/$SCENARIO_ID" \
   -H "Authorization: Bearer $OCTOPERF_API_KEY" \
-  -H "Content-Type: application/json" | jq -r '.benchResultId')
+  -H "Content-Type: application/json" | jq -er '.benchResultIds[0]') || exit 1
 
-# 2. Poll status until FINISHED (or ABORTED/ERROR)
-while true; do
-  STATE=$(curl -s "https://api.octoperf.com/analysis/bench-results/$BENCH_RESULT_ID" \
-    -H "Authorization: Bearer $OCTOPERF_API_KEY" | jq -r '.state')
+# 2. Poll runtime state with a bounded deadline (e.g., 60 * 15s = 15m)
+STATE=""
+for _ in $(seq 1 60); do
+  STATE=$(curl -fsS "https://api.octoperf.com/runtime/bench-results/$BENCH_RESULT_ID" \
+    -H "Authorization: Bearer $OCTOPERF_API_KEY" | jq -er '.state') || exit 1
   [[ "$STATE" == "FINISHED" || "$STATE" == "ABORTED" || "$STATE" == "ERROR" ]] && break
   sleep 15
 done
 
-# 3. Check SLA status (non-zero exit on SLA breach)
-curl -s "https://api.octoperf.com/analysis/bench-results/$BENCH_RESULT_ID" \
-  -H "Authorization: Bearer $OCTOPERF_API_KEY" | jq -e '.state == "FINISHED" and (.slasFailed // 0) == 0'
+# 3. Fail CI if the run did not finish cleanly (then check threshold alarms via CI plugin or analysis API)
+[[ "$STATE" == "FINISHED" ]] || { echo "OctoPerf run ended in state: ${STATE:-TIMEOUT}"; exit 1; }
 ```
-
-*(For native CI integrations without custom polling, use the official OctoPerf Maven plugin, Jenkins plugin, or GitHub Action.)*
 
 ---
 
