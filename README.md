@@ -24,6 +24,8 @@
 
 `perf-skills` is a highly structured knowledge base designed specifically for AI coding assistants (like Claude, Cursor, Windsurf, etc.). It injects deep, expert-level performance testing context on-demand, allowing your AI to generate correct scripts, follow best practices, and debug bottlenecks without bloating its context window.
 
+For AI assistance directly inside the JMeter GUI, try [Feather Wand Free](https://jmeter.ai/feather-wand-free/). No API key is needed to start. See [Feather Wand on GitHub](https://github.com/QAInsights/jmeter-ai) for installation and docs.
+
 ---
 
 ## 📦 Supported Tools & Protocols
